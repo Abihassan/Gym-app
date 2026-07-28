@@ -2,23 +2,39 @@
   "expo": {
     "name": "Forge",
     "slug": "forge-fitness",
-    "version": "1.0.0",
+    "scheme": "forge",
+    "version": "2.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0A0A0C",
+    "newArchEnabled": true,
     "splash": {
       "backgroundColor": "#0A0A0C"
     },
     "assetBundlePatterns": ["**/*"],
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.forge.fitness"
+      "bundleIdentifier": "com.forge.fitness",
+      "deploymentTarget": "16.4"
     },
     "android": {
       "package": "com.forge.fitness",
       "adaptiveIcon": {
         "backgroundColor": "#0A0A0C"
       }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#0A0A0C"
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
     }
   }
 }

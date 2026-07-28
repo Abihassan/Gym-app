@@ -1,108 +1,206 @@
-# Forge — Personal Workout Tracker
+# Forge v2 — full re-platform
 
-A dark, high-contrast personal gym tracker. Expo + React Native + NativeWind.
-Fully local: no backend, no auth, no accounts. All history and routines live
-in `AsyncStorage` on your device.
-
-## Design system
-
-| Token | Hex | Use |
-|---|---|---|
-| `void` | `#0A0A0C` | App background |
-| `ink` / `ink2` | `#131316` / `#1C1C21` | Card surfaces (ink2 sits "above" ink) |
-| `line` | `#2A2A30` | Hairline borders |
-| `bone` / `mist` / `smoke` | `#F3F2EF` / `#9C9BA5` / `#6B6A75` | Text: primary / secondary / tertiary |
-| `volt` | `#C9FF3F` | Primary accent — progress, primary CTA, "trained" days |
-| `plasma` | `#7B6CFF` | Secondary accent — Pull Day, "Next Exercise" |
-| `ember` | `#FF5A4E` | Effort accent — rest timer, destructive actions |
-
-Type: **Space Grotesk** (display, bold headlines) + **Inter** (body/UI) +
-**JetBrains Mono** (timers, numeric data — set counts, durations). This mono
-face is the one deliberate "instrument panel" touch: anything that's a live,
-changing number (the workout clock, rep counters) reads as data, not prose.
-
-Signature element: the gradient progress ring (`ProgressRing.js`) reused
-across the dashboard goal ring and the rest timer countdown, always
-volt→plasma or ember→plasma — it's the one motif that repeats everywhere
-progress is the point.
-
-## File structure
-
-```
-forge-fitness/
-├── App.js                       # Font loading + navigation mount
-├── app.json / babel.config.js / metro.config.js / tailwind.config.js
-├── global.css                   # NativeWind v4 entry
-├── src/
-│   ├── theme/colors.js          # JS-side color tokens (for SVG/gradients)
-│   ├── components/
-│   │   ├── ProgressRing.js      # SVG circular progress (goal ring, rest timer)
-│   │   ├── GlassCard.js         # Base card surface
-│   │   ├── PrimaryButton.js     # Gradient CTA / ghost button
-│   │   ├── RoutineCard.js       # Horizontal-scroll routine template card
-│   │   ├── HistoryCard.js       # Past workout summary card
-│   │   ├── WeekStrip.js         # 7-day strip on the dashboard
-│   │   ├── MonthCalendar.js     # Full month grid (History screen)
-│   │   ├── SetRow.js            # Editable weight/reps row + complete toggle
-│   │   └── RestTimer.js         # Full-screen countdown modal
-│   ├── screens/
-│   │   ├── DashboardScreen.js
-│   │   ├── ActiveWorkoutScreen.js
-│   │   ├── RoutineBuilderScreen.js
-│   │   └── HistoryScreen.js
-│   ├── navigation/RootNavigator.js   # Bottom tabs (Home/History) + modal stack
-│   ├── utils/
-│   │   ├── storage.js           # AsyncStorage wrapper (history, templates, goal)
-│   │   └── dateUtils.js         # Streak/week/month calendar math
-│   └── data/templates.js        # Seed routines (Push/Pull/Legs/Core)
-```
+Every screen from the spec is built and wired together: onboarding through
+achievements, all sharing one data layer. This is a genuine re-platform from
+v1, not an incremental patch — new navigation system (expo-router), new
+state layer (Context, not per-screen AsyncStorage calls), TypeScript
+throughout.
 
 ## Setup
 
 ```bash
-# 1. Scaffold deps (from an empty Expo project, or drop these files into one)
-npx create-expo-app forge-fitness --template blank
-cd forge-fitness
-# copy all files from this delivery over the scaffolded project, then:
-
-npm install
-
-# 2. NativeWind v4 (already wired in babel.config.js, metro.config.js,
-#    tailwind.config.js, and global.css — just install the packages)
-npx expo install nativewind tailwindcss react-native-reanimated react-native-svg
-
-# 3. Run
-npx expo start
+npm install     # package-lock.json pins the exact versions verified below —
+                # `npm ci` if you want the install to fail loudly on drift
+                # instead of silently re-resolving
+npx expo run:ios      # or run:android
 ```
 
-NativeWind v4 needs three things to be present (already done for you here):
-- `global.css` with the three `@tailwind` directives, imported once at the
-  top of `App.js`.
-- `metro.config.js` wrapped with `withNativeWind(config, { input: "./global.css" })`.
-- `babel.config.js` with the `jsxImportSource: "nativewind"` preset option
-  and the `nativewind/babel` plugin.
+**Expo Go won't work for this one.** SDK 56 pulled Expo Go off the app
+stores; you need a dev client (`expo run:ios`/`run:android` builds one
+locally, or use an EAS dev build). `npx expo start` still works for the
+Metro bundler itself once you've got a dev client installed once.
 
-## How data flows
+### Versions, verified for real
 
-- **Templates** (routines) seed from `src/data/templates.js` into
-  `AsyncStorage` on first read, then are fully owned by the Routine Builder
-  screen (`upsertTemplate` / `deleteTemplate`).
-- **Active session** is built fresh from a template each time you start a
-  workout (`ActiveWorkoutScreen`), lives in local component state, and is
-  only written to permanent history when you tap **Finish Workout** —
-  quitting early discards it, by design, so you never get partial/junk
-  history entries.
-- **History** is an append-only array in `AsyncStorage`, read by both the
-  Dashboard (today's minutes, streak, week strip) and the History screen
-  (month calendar + summary cards).
+Every dependency below was checked against Expo's own SDK 56
+`bundledNativeModules.json` (not just "whatever's latest," which is
+already SDK 57 as of this writing) — this project's `package.json` and
+`package-lock.json` reflect exactly what's in that manifest:
 
-## Notes / next steps you may want
+| Package | Version | Why it's pinned exactly |
+|---|---|---|
+| expo | 56.0.17 | the SDK itself |
+| expo-router | ~56.2.16 | forked off React Navigation as of SDK 56 — see below |
+| react-native | 0.85.3 | bundled RN for this SDK |
+| react-native-reanimated | 4.3.1 | v4 — New Architecture only |
+| react-native-worklets | 0.8.3 | v4's worklets runtime moved here from reanimated itself |
+| react-native-gesture-handler | ~2.31.1 | **not 3.x** — that's what SDK 56 actually bundles despite 3.x being "latest" on npm |
+| @react-native-async-storage/async-storage | 2.2.0 | same story — latest is 3.x, SDK 56 wants 2.2.0 |
+| @shopify/flash-list | ^2.3.2 | v2 — JS-only now, no `estimatedItemSize` needed |
+| nativewind / tailwindcss | ^4.2.6 / ^3.4.0 | deliberately kept on Tailwind v3 — nativewind 4.x's peer range technically allows v4 too, but v3 is the proven pairing (nativewind 5 is the one built for Tailwind v4, and it's still in preview) |
 
-- Rest timer default is fixed at 90s with ±15s adjust; wire a per-exercise
-  custom rest duration in the Routine Builder if you want that later.
-- Reordering exercises in the builder uses up/down arrows rather than true
-  drag gestures — swap in `react-native-draggable-flatlist` if you want
-  physical drag-and-drop; the list shape already matches what that library
-  expects.
-- No unit conversion — everything's in lb. Trivial to add a kg toggle in
-  `storage.js` + `SetRow.js` if needed.
+The two gesture-handler/async-storage version corrections above are the
+kind of mistake that's easy to make by trusting `npm view <pkg> version` —
+worth knowing if you add more expo-managed packages later: check
+`node_modules/expo/bundledNativeModules.json` after installing `expo`
+itself, that's the source of truth for your SDK, not npm's `latest` tag.
+
+**Expo Router forked React Navigation in SDK 56.** Screens here import
+`Tabs`, `Stack`, `Redirect`, `router`, `useLocalSearchParams` etc. straight
+from `expo-router` — never from `@react-navigation/*`. If you're pattern
+matching against older tutorials, that's the one thing that'll trip you up.
+
+## What changed from v1, concretely
+
+- **Navigation**: React Navigation (manual Stack + bottom-tabs component
+  tree) → expo-router's file-based `app/` directory. See the route table
+  below.
+- **State**: every screen used to call `storage.js` directly and refetch on
+  focus. Now there's one `AppDataProvider` (`src/context/AppDataProvider.tsx`)
+  doing a single boot-time `AsyncStorage` read, splitting the result into
+  six independent React Contexts (routines / history / session /
+  achievements / exercise library / settings) so a screen reading
+  `useHistory()` doesn't re-render when `useRoutines()` changes, etc.
+- **Language**: JS → TypeScript throughout. `npm run typecheck` runs `tsc
+  --noEmit`; the whole project currently passes clean.
+- **Everything from v1 that still fits** (color tokens, `ProgressRing`,
+  `PrimaryButton`, `WeekStrip`, `HistoryCard`, the general dark/glass/accent
+  visual language) carried over — extended, not replaced.
+
+## Route table
+
+```
+/                        → app/(tabs)/index.tsx        Dashboard
+/history                 → app/(tabs)/history.tsx      History Calendar
+/onboarding               → app/onboarding/index.tsx
+/routine/new/edit          → app/routine/[id]/edit.tsx  (id="new" = blank/template start)
+/routine/:id/edit           → app/routine/[id]/edit.tsx  (editing an existing routine)
+/exercise/add                → app/exercise/add.tsx
+/workout/active                → app/workout/active.tsx
+/insights                        → app/insights.tsx
+/achievements                      → app/achievements.tsx
+```
+
+There's deliberately no separate `app/index.tsx` gate file — Expo Router's
+own docs recommend exactly this shape (tab group's own `index.tsx` resolves
+`/` when there's no competing top-level index). The onboarding check lives
+in `app/(tabs)/_layout.tsx` instead: it reads the SecureStore flag and
+renders `<Redirect href="/onboarding" />` before the tab bar ever mounts if
+the user hasn't been through onboarding yet.
+
+## Data model & state (`src/context/AppDataProvider.tsx`)
+
+Six hooks, one provider:
+
+- `useExerciseLibrary()` — the ~75-exercise static dataset in
+  `src/data/exercises.ts` merged with anything added via "Build Custom
+  Exercise"
+- `useRoutines()` — CRUD over `Routine[]`, seeded from
+  `src/data/routineTemplates.ts` on first launch
+- `useSession()` — the in-progress workout. Ephemeral by design: quitting
+  mid-workout discards it, only "Finish Workout" writes to history
+- `useHistory()` — `HistoryEntry[]`, append-only
+- `useAchievements()` — **not independently stored.** Recomputed from
+  history via `useMemo` on every change (`src/utils/achievementEngine.ts`),
+  so adding a new badge to `src/data/achievements.ts` retroactively applies
+  to existing history with no migration step. Only the unlock *timestamp*
+  gets persisted, and only the first time a badge crosses its threshold —
+  see the comment in `AppDataProvider.tsx` for why that matters (without
+  it, `unlockedAt` would regenerate on every recompute instead of sticking)
+- `useSettings()` — just `dailyGoalMinutes` and unit preference right now
+
+`SecureStore` touches exactly one key: the onboarded boolean.
+
+## Screen-by-screen notes
+
+**01 Onboarding** — 3 swipeable `LinearGradient` cards, transitions driven
+by `useAnimatedScrollHandler` + `interpolate` (fade/slide/scale tied to
+scroll position, not a fixed timer). Writes the SecureStore flag only on
+"Get Started" or "Skip" — never before, so nothing is forced up front.
+
+**02 Dashboard** — quick stats (streak, this week's volume, last workout),
+the goal progress ring carried over from v1, routine cards in a horizontal
+`FlashList`, and a collapsible warm-up section
+(`src/components/WarmupRow.tsx`) where each row runs its own countdown and
+fires a success haptic on completion.
+
+**03 Add Exercise** — search + category-chip filtering over the library via
+`useMemo`, results in a `FlashList`, "Build Custom Exercise" as an inline
+form rather than a separate route (simpler state handoff). Selecting an
+exercise doesn't pass data through URL params — see
+`src/context/PendingSelectionContext.tsx`: Add Exercise "offers" the
+selection and navigates back; Edit Routine picks it up in a `useEffect`.
+Small, dedicated context specifically because expo-router screens fully
+unmount, so params are the usual way to hand data back but don't serialize
+non-primitive objects cleanly.
+
+**04 Edit Routine** — this is where most of the engineering effort went.
+Two things worth knowing:
+- **Drag-to-reorder** (`src/components/DraggableList.tsx`) is hand-rolled on
+  `Gesture.Pan()` + Reanimated shared values (per your spec — not a
+  third-party sortable-list library). Every row derives its own visual
+  slot from two shared values owned by the list (`draggedIndex`,
+  `dragTranslateY`); only on release does the actual array get reordered,
+  so dragging itself never touches React state.
+- Rows in the list are **fixed-height summaries** (name + sets/reps/rest
+  at a glance); tapping one opens `ExerciseEditSheet` as a modal for the
+  actual per-set weight/reps/warmup/superset editing. Variable-height
+  expanding rows and absolute-positioned drag math don't mix well — this
+  was the cleaner tradeoff rather than fighting that.
+- New routines can start from one of the four starter templates or blank —
+  distinct from those same templates being pre-seeded as the user's
+  initial routines.
+
+**05 Active Workout Logging** — `MuscleMap` (see below) fed by
+`exerciseIntensity()`, so the current exercise's primary muscles render at
+full color and secondary/assisting muscles at half. Completing a set
+triggers `RestTimer`, which now genuinely uses Reanimated: the ring depletes
+continuously on the UI thread via `withTiming`, decoupled from the
+once-a-second JS interval that drives the haptic pulses and the numeric
+countdown — smoother than a ring that snaps once per second.
+
+**06 History Calendar** — day cells color-coded by a 5-step volume-intensity
+scale (not a flat trained/untrained boolean), computed relative to your own
+heaviest day so it stays meaningful regardless of how much you lift. Tap a
+day to see that session's summary with `MuscleMap` showing what got
+trained.
+
+**07 Insights** — daily volume bar chart, an 8-week trend line, a PR list
+(both raw max weight *and* Epley-estimated 1RM, since your original spec
+flagged that exact ambiguity — showing both sidesteps picking one), and a
+14-day rolling muscle-load diagram, all hand-built on `react-native-svg`
+with zero charting library.
+
+**08 Achievements** — 15 badges (5 milestone counts, 2 streak, 5 volume, 3
+strength) across the 3 spec'd categories. Locked badges render dimmed with
+a lock icon; tapping any badge opens `BadgeSheet`, a bottom sheet on
+`expo-blur` showing progress and unlock criteria.
+
+## The muscle map (`src/components/MuscleMap.tsx`)
+
+One shared component, three consumers (05, 06, 07), each feeding it
+different intensity data. It's a stylized geometric figure (paths/ellipses/
+rects, not an anatomical illustration) — I prototyped the coordinates as
+plain SVG and rendered them to PNG to check proportions and paint order
+before porting them into `src/components/muscleMapShapes.ts`, since that's
+the one asset in this whole app that's actually hard to get right by
+reading code alone. Uses the same 22-muscle taxonomy from your very first
+reference screenshots (chest, upper back, lats, front/side/rear delts,
+traps, and so on) — carried through consistently rather than inventing a
+new grouping.
+
+## Known simplifications, if you want to push further
+
+- **Routine versioning** — the "New version / Save version" buttons in your
+  Edit Routine reference imply real version history (each save is an
+  immutable snapshot; past sessions stay linked to the version they were
+  performed under). Current model overwrites in place. Bigger feature,
+  deliberately left out rather than half-built.
+- **Drag-reorder** is scoped to Edit Routine's exercise list specifically;
+  it's generic enough (`DraggableList<T>`) to reuse elsewhere if you want
+  reorderable sets too.
+- **Warm-up list** is a fixed 5-exercise set (`src/data/warmups.ts`) rather
+  than user-editable — easy to extend into its own CRUD if you want that.
+- No unit conversion yet — everything's lb. `UserSettings.unit` is already
+  in the type; `Stepper`'s `suffix` prop is the only other place that'd
+  need to react to it.
